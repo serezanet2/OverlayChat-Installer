@@ -228,12 +228,41 @@ class Worker(QThread):
         except Exception as e:
             self.done.emit(False, str(e))
 
+    def _kill_process(self):
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/IM", EXE_NAME],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=creationflags,
+                timeout=5,
+            )
+        except Exception:
+            pass
+
     def _uninstall(self):
         try:
             self.progress.emit(10, self._tr("Удаление файлов...", "Removing files..."))
             time.sleep(0.15)
             if os.path.exists(self.install_dir):
                 shutil.rmtree(self.install_dir, ignore_errors=True)
+                if os.path.exists(self.install_dir):
+                    self.progress.emit(
+                        25,
+                        self._tr(
+                            f"Закрытие {APP_NAME} и повторное удаление...",
+                            f"Closing {APP_NAME} and retrying...",
+                        ),
+                    )
+                    for _ in range(8):
+                        self._kill_process()
+                        time.sleep(0.3)
+                        shutil.rmtree(self.install_dir, ignore_errors=True)
+                        if not os.path.exists(self.install_dir):
+                            break
+                if os.path.exists(self.install_dir):
+                    shutil.rmtree(self.install_dir)
             self.progress.emit(50, self._tr("Удаление ярлыков...", "Removing shortcuts..."))
             for p in (
                 os.path.join(DESKTOP, LNK_NAME),
